@@ -1,0 +1,50 @@
+{
+  "name": "strategy-game",
+  "version": "0.1.0",
+  "description": "群雄逐鹿 — 实时策略游戏",
+  "main": "electron/main.js",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "electron:dev": "concurrently \"vite\" \"wait-on http://localhost:5173 && electron .\"",
+    "electron:build": "vite build && electron-builder",
+    "preview": "vite preview",
+    "test": "node node_modules/jest/bin/jest.js"
+  },
+  "dependencies": {
+    "d3-delaunay": "^6.0.0",
+    "phaser": "^3.80.0",
+    "simplex-noise": "^4.0.0"
+  },
+  "devDependencies": {
+    "@babel/core": "^7.29.0",
+    "@babel/preset-env": "^7.29.5",
+    "babel-jest": "^30.4.1",
+    "jest-environment-jsdom": "^30.4.1",
+    "vite": "^5.4.0"
+  },
+  "optionalDependencies": {
+    "electron": "^29.0.0",
+    "electron-builder": "^24.0.0"
+  },
+  "build": {
+    "appId": "com.strategygame.warlords",
+    "productName": "群雄逐鹿",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/**/*"
+    ],
+    "win": {
+      "target": "nsis"
+    },
+    "mac": {
+      "target": "dmg"
+    },
+    "linux": {
+      "target": "AppImage"
+    }
+  }
+}
