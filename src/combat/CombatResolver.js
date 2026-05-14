@@ -7,11 +7,11 @@ export class CombatResolver {
 
   resolve(attacker, defender, terrain, generalBonus = { att: 1, def: 1 }) {
     const attStr = attacker.getStrength({
-      generalBonus: this._getGeneralBonus(attacker.generalId),
+      generalBonus: generalBonus.att,
       terrainBonus: 1,
     });
     const defStr = defender.getStrength({
-      generalBonus: this._getGeneralBonus(defender.generalId),
+      generalBonus: generalBonus.def,
       terrainBonus: 1 + (terrain?.getDefenseBonus?.() || 0),
     });
 
@@ -44,8 +44,4 @@ export class CombatResolver {
     };
   }
 
-  _getGeneralBonus(generalId) {
-    // 将领加成依赖CharacterManager查找，此处返回默认值
-    return generalId ? 1.0 : 0.8;
-  }
 }

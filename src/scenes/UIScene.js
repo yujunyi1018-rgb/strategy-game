@@ -9,6 +9,7 @@ import { eventBus } from '../events/EventBus.js';
 export class UIScene extends Phaser.Scene {
   constructor() {
     super({ key: 'UIScene' });
+    this._handlers = {}; // 存储所有需要清理的 handler 引用
   }
 
   init(data) {
@@ -46,6 +47,12 @@ export class UIScene extends Phaser.Scene {
     this._createHUD();
     this._setupEventListeners();
     this._setupKeyboard();
+  }
+
+  // ★ 场景关闭时清理所有监听器，防止内存泄漏和重复绑定
+  shutdown() {
+    this._removeEventListeners();
+    this._removeKeyboard();
   }
 
   _createHUD() {
@@ -86,49 +93,59 @@ export class UIScene extends Phaser.Scene {
   }
 
   _setupEventListeners() {
-    // 召见角色
-    document.addEventListener('interview-character', (e) => {
+    this._handlers = {};
+
+    // 保存 handler 引用以便后续清理
+    this._handlers.interviewCharacter = (e) => {
       const char = this.charManager?.getCharacter(e.detail.characterId);
       if (char && char.isAlive()) {
         const assessment = this.gameScene?.charManager?.getAssessmentFor(char.id);
         this.interviewDialog.show(char, assessment);
-        // 访谈结束回调：保存评估到 CharacterManager
         this.interviewDialog.onEndInterview = (updated) => {
           if (updated && this.gameScene?.charManager) {
             this.gameScene.charManager.updateAssessment(char.id, updated);
           }
         };
       }
-    });
+    };
 
-    document.addEventListener('game-pause', () => this.timeController.pause());
-    document.addEventListener('game-resume', () => this.timeController.resume());
-
-    // 属臣意见 → toast通知
-    eventBus.on('opinion', (opinion) => this._showOpinionToast(opinion));
-
-    // 人才发现通知
-    eventBus.on('talents-discovered', (talents) => {
+    this._handlers.gamePause = () => this.timeController.pause();
+    this._handlers.gameResume = () => this.timeController.resume();
+    this._handlers.opinion = (opinion) => this._showOpinionToast(opinion);
+    this._handlers.talents = (talents) => {
       const names = talents.map(t => `${t.name}`).join('、');
       this._showToast(`🌟 人才出世：${names}`, '#f1c40f');
-    });
+    };
+    this._handlers.eventLogged = (entry) => this.eventLogPanel.push(entry);
+    this._handlers.tileSelected = (data) => this._showTileInfo(data);
 
-    // 事件日志 → 底部通知条
-    eventBus.on('event-logged', (entry) => {
-      this.eventLogPanel.push(entry);
-    });
+    // 注册 DOM 事件
+    document.addEventListener('interview-character', this._handlers.interviewCharacter);
+    document.addEventListener('game-pause', this._handlers.gamePause);
+    document.addEventListener('game-resume', this._handlers.gameResume);
 
-    // 地图点击 → 地块信息
-    eventBus.on('tile-selected', (data) => {
-      this._showTileInfo(data);
-    });
+    // 注册 EventBus 事件
+    eventBus.on('opinion', this._handlers.opinion);
+    eventBus.on('talents-discovered', this._handlers.talents);
+    eventBus.on('event-logged', this._handlers.eventLogged);
+    eventBus.on('tile-selected', this._handlers.tileSelected);
+  }
+
+  _removeEventListeners() {
+    document.removeEventListener('interview-character', this._handlers.interviewCharacter);
+    document.removeEventListener('game-pause', this._handlers.gamePause);
+    document.removeEventListener('game-resume', this._handlers.gameResume);
+
+    eventBus.off('opinion', this._handlers.opinion);
+    eventBus.off('talents-discovered', this._handlers.talents);
+    eventBus.off('event-logged', this._handlers.eventLogged);
+    eventBus.off('tile-selected', this._handlers.tileSelected);
   }
 
   _setupKeyboard() {
-    document.addEventListener('keydown', (e) => {
+    this._handlers.keydown = (e) => {
       if (e.key === ' ' || e.key === 'Space') {
         e.preventDefault();
-        // 有覆盖层时，空格不切换暂停状态
         if (this.pauseOverlay.visible) {
           this.pauseOverlay.hide(this.timeController);
           return;
@@ -150,7 +167,12 @@ export class UIScene extends Phaser.Scene {
           this.pauseOverlay.show(this.timeController, this.saveManager);
         }
       }
-    });
+    };
+    document.addEventListener('keydown', this._handlers.keydown);
+  }
+
+  _removeKeyboard() {
+    document.removeEventListener('keydown', this._handlers.keydown);
   }
 
   _quickSave() {
@@ -233,6 +255,7 @@ export class UIScene extends Phaser.Scene {
     this.pauseOverlay.on('menu', () => {
       this.timeController.pause();
       this.scene.stop('GameScene');
+      this.scene.stop('UIScene');
       this.scene.start('MainMenuScene');
     });
   }

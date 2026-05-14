@@ -155,14 +155,19 @@ export class GameScene extends Phaser.Scene {
         } else if (result.action === 'independent') {
           this.eventLogger.log('talent', '天才自立',
             `${char.name}自立为王！${result.reason}`);
-          // 自立简化：生成一个1城小阵营
+          // 找一块无人占领的格子作为自立据点
+          const startTile = this._findEmptyTile() || { x: 5, y: 5 };
+          this.mapData[startTile.y][startTile.x].ownerFactionId = `faction_genius_${char.id}`;
+          this.mapData[startTile.y][startTile.x].city = {
+            name: `${char.name}城`, level: 1, population: 1500, defense: 30, buildings: [],
+          };
           const newFaction = {
             id: `faction_genius_${char.id}`,
             name: `${char.name}部`,
             color: 0x9b59b6,
             leaderId: char.id,
-            capital: null,
-            tiles: [{ x: 5, y: 5 }],
+            capital: { x: startTile.x, y: startTile.y },
+            tiles: [{ x: startTile.x, y: startTile.y }],
             resources: { gold: 300, food: 200 },
             population: 3000,
             stability: 50,
@@ -263,7 +268,11 @@ export class GameScene extends Phaser.Scene {
       (a, b) => b.realStats.military - a.realStats.military
     )[0];
 
-    // 创建攻守军队
+    // 计算将军加成（基于将军 military 属性，0.8~1.5）
+    const attBonus = general ? 0.8 + (general.realStats.military / 100) * 0.7 : 0.8;
+    const defGeneral = attackerChars[0]; // 防守方用攻击方最高军事人才近似
+    const defBonus = defGeneral ? 0.8 + (defGeneral.realStats.military / 100) * 0.7 : 0.8;
+
     const attArmy = new Army(attackerFaction.id, general?.id || null);
     attArmy.soldiers = 800 + Math.floor(Math.random() * 400);
     const defArmy = new Army(targetFaction.id, null);
@@ -271,7 +280,7 @@ export class GameScene extends Phaser.Scene {
 
     // 执行战斗
     const terrain = this.mapData[targetTile.y][targetTile.x];
-    const result = this.combatResolver.resolve(attArmy, defArmy, terrain);
+    const result = this.combatResolver.resolve(attArmy, defArmy, terrain, { att: attBonus, def: defBonus });
 
     // 处理结果
     const generalName = general ? general.name : '无名将领';
@@ -323,6 +332,19 @@ export class GameScene extends Phaser.Scene {
     }
     // 移除 AI
     this.lordAIs = this.lordAIs.filter(ai => ai.faction.id !== faction.id);
+  }
+
+  _findEmptyTile() {
+    const margin = 10;
+    for (let attempt = 0; attempt < 50; attempt++) {
+      const x = Math.floor(Math.random() * (CONFIG.MAP_WIDTH - margin * 2)) + margin;
+      const y = Math.floor(Math.random() * (CONFIG.MAP_HEIGHT - margin * 2)) + margin;
+      const tile = this.mapData[y][x];
+      if (!tile.ownerFactionId && tile.terrain !== CONFIG.TERRAIN.WATER) {
+        return { x, y };
+      }
+    }
+    return null;
   }
 
   _refreshTalents() {
